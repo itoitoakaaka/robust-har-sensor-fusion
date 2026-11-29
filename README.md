@@ -1,35 +1,35 @@
 # Robust Human Activity Recognition under Missing and Noisy Sensor Modalities
 
-**スマートフォンの加速度計が歩行中に乱れたとき，角速度をどこまで頼れば行動を識別できるか．** 腰部の2種類のセンサから6行動を推定するモデルを実装し，入力の一部が使えなくなったときの性能と，モデルが各センサに与える重みを調べた．
+Can a phone still distinguish walking from climbing stairs when its accelerometer becomes noisy? We trained classifiers on waist-mounted smartphone signals and tested what happens when one sensor drops out, develops a gap, or becomes progressively noisier.
 
-[実験結果を見る](RESULTS.md) ｜ [研究報告を読む（PDF・5ページ）](docs/har_research_report.pdf) ｜ [モデルの実装](models.py) ｜ [学習・評価コード](run.py)
+[Explore the results](RESULTS.md) · [Research report (PDF, 5 pages)](docs/har_research_report.pdf) · [Model implementation](models.py) · [Training and evaluation](run.py)
 
-## 何を実装したか
+## What we built
 
-| 工程 | 内容 |
+| Stage | Implementation |
 |---|---|
-| データ | UCI HARの参加者30人が腰にスマートフォンを装着し，平地歩行，階段上り・下り，座位，立位，臥位を行った際の3軸総加速度と3軸角速度を使用．50 Hzの時系列を2.56秒（128点）ごとに入力した． |
-| モデル | センサ別の1D-CNNで，各時系列を32次元の特徴に変換．加速度のみ，角速度のみ，特徴連結，等重み加算，窓ごとに重みを推定する適応ゲートを比較した． |
-| 劣化の操作 | 同じ窓の片側センサだけに，全区間の欠損，連続1.28秒の欠損，または3段階の雑音を加えた．完全欠損のみモデルに通知し，部分欠損の位置と雑音強度は伏せた． |
-| 評価 | 訓練16人・検証5人・公式テスト9人を参加者単位で分離．標準化は訓練群だけで行い，7モデル設定×3回の学習を同一の11条件で比較した． |
+| Recordings | Thirty UCI HAR participants wore a smartphone at the waist while walking, ascending stairs, descending stairs, sitting, standing, or lying down. Each input window contains 2.56 seconds of three-axis total acceleration and three-axis angular velocity (128 samples per axis at 50 Hz). |
+| Classification | Separate 1D convolutional encoders extract 32 features per sensor. We compared single-sensor classifiers, feature concatenation, equal-weight fusion, and a gate that predicts two fusion weights for each window. |
+| Sensor perturbations | We removed an entire stream, removed a contiguous 1.28-second segment, or added Gaussian noise at three levels. Only full absence was flagged. All models saw the same test perturbations. |
+| Evaluation | Training, validation, and official test sets contained 16, 5, and 9 distinct participants. Scaling used training participants alone. We evaluated seven model configurations across three training seeds and eleven input conditions. |
 
-[データ出典・UCI HAR（CC BY 4.0）](https://doi.org/10.24432/C54S4K) ｜ [参加者分割・評価設計](docs/protocol.md)
+[UCI HAR dataset (CC BY 4.0)](https://doi.org/10.24432/C54S4K) · [Experimental protocol](docs/protocol.md)
 
-## どの工夫が効いたか
+## What improved recognition?
 
-特徴連結のまま欠損・雑音を学習に含めると，劣化10条件の平均Macro-F1は **51.30％ → 78.80％** に上昇した．同じ拡張学習で適応ゲートを使った場合は **80.26％** で，特徴連結との差は **＋1.47ポイント**（テスト参加者単位の対応付きbootstrapによる95％区間 0.39–2.84）だった．
+Training concatenation with sensor perturbations raised mean Macro-F1 across the ten degraded conditions from **51.30% to 78.80%**. With the same augmentation, adaptive gating reached **80.26%**, a gain of **1.47 percentage points** over concatenation (paired participant-bootstrap 95% interval, 0.39 to 2.84).
 
-![加速度・角速度それぞれの雑音強度に対するMacro-F1と完全入力からの低下量。青は適応ゲート](figures/noise_response.png)
+![Macro-F1 and loss from clean performance as noise increases on either sensor. Blue denotes adaptive gating.](figures/noise_response.png)
 
-上段は6行動のMacro-F1，下段は同じモデルの完全入力からの低下量．加速度に強い雑音を加えると，適応ゲートは81.4％，特徴連結は76.0％だった．一方，加速度が完全に欠損すると，適応ゲートは56.5％まで低下し，残る角速度だけで学習した専用モデル（59.9％）を下回った．
+The largest gate advantage over augmented concatenation occurred under strong accelerometer noise: 81.4% versus 76.0% Macro-F1. Complete accelerometer loss produced a different outcome. The augmented gate fell to 56.5%, below the dedicated gyro-only classifier at 59.9%.
 
-[全7設定の成績・ゲート重み・失敗条件](RESULTS.md) ｜ [全77組の数値（CSV）](results/summary.csv)
+[All seven models and failure cases](RESULTS.md) · [All 77 model–condition combinations (CSV)](results/summary.csv)
 
-## 2つのセンサをどう統合したか
+## How the gate works
 
-![各センサの時系列を1D-CNNで符号化し，適応ゲートの重みを使って6行動を分類する構成](figures/architecture.png)
+![Separate 1D CNNs encode acceleration and angular velocity. A masked gate weights the two representations before six-class prediction.](figures/architecture.png)
 
-ゲートは2本の特徴ベクトルとセンサの有無から，各窓の加速度・角速度の重み（合計1）を推定する．完全な入力で0.621だった加速度の平均重みは，加速度に強い雑音を加えると0.313に低下した．一方，半分の時間だけ加速度が途切れると0.631だった．劣化の種類で重みの応答が変わる．
+The gate receives both feature vectors and two availability flags. It predicts two weights that sum to one. Average accelerometer weight fell from 0.621 on clean windows to 0.313 under strong accelerometer noise, but rose slightly to 0.631 when half of the accelerometer window was missing. The response depended on the type of degradation.
 
 ## Reproduce on CPU
 

@@ -1,47 +1,47 @@
-# センサが途切れると，どの行動を識別しにくくなるか
+# Results: activity recognition under sensor degradation
 
-[研究の概要・実装](README.md) ｜ [研究報告（PDF）](docs/har_research_report.pdf) ｜ [集計CSV](results/summary.csv)
+[Project overview and code](README.md) · [Research report (PDF)](docs/har_research_report.pdf) · [Summary data (CSV)](results/summary.csv)
 
-## 7モデル設定の比較
+## Comparing seven model configurations
 
-完全入力は両方のセンサが正常な条件．劣化10条件は片側の完全欠損2通り，半窓欠損2通り，雑音6通りを等重みで平均した．Macro-F1は6行動を等しく扱い，Accuracyは全テスト窓のうちの正解割合を表す．
+The clean condition keeps both streams intact. The degraded average gives equal weight to two full-absence conditions, two half-window gaps, and six noise conditions. Macro-F1 gives each activity equal weight. Accuracy is the proportion of correctly classified test windows. Loss is measured relative to each model’s own clean score.
 
-| モデル設定 | 完全入力 Macro-F1 | 劣化平均 Macro-F1 | 劣化平均 Accuracy | Macro-F1低下量 |
+| Model | Clean Macro-F1 | Degraded Macro-F1 | Degraded accuracy | Macro-F1 loss (pp) |
 |---|---:|---:|---:|---:|
-| 加速度のみ | 80.33％ | 57.29％ | 60.82％ | 23.05ポイント |
-| 角速度のみ | 59.87％ | 41.55％ | 46.66％ | 18.32ポイント |
-| 特徴連結・完全入力で学習 | 87.25％ | 51.30％ | 58.02％ | 35.96ポイント |
-| 特徴連結・拡張学習 | 86.13％ | 78.80％ | 79.42％ | 7.34ポイント |
-| 適応ゲート・完全入力で学習 | 83.58％ | 57.80％ | 61.97％ | 25.78ポイント |
-| 適応ゲート・拡張学習 | 86.53％ | 80.26％ | 80.77％ | 6.27ポイント |
-| 等重み加算・拡張学習 | 84.55％ | 77.01％ | 77.66％ | 7.55ポイント |
+| Accelerometer only | 80.33% | 57.29% | 60.82% | 23.05 |
+| Gyroscope only | 59.87% | 41.55% | 46.66% | 18.32 |
+| Concatenation, clean training | 87.25% | 51.30% | 58.02% | 35.96 |
+| Concatenation, augmented training | 86.13% | 78.80% | 79.42% | 7.34 |
+| Adaptive gate, clean training | 83.58% | 57.80% | 61.97% | 25.78 |
+| Adaptive gate, augmented training | 86.53% | 80.26% | 80.77% | 6.27 |
+| Equal weights, augmented training | 84.55% | 77.01% | 77.66% | 7.55 |
 
-同じ拡張学習で比較した適応ゲートの差は，特徴連結に対して＋1.47ポイント，等重み加算に対して＋3.25ポイントだった．完全入力で最も高かった設定は，完全入力だけで学習した特徴連結だった．
+With matched augmentation, the gate gained 1.47 percentage points over concatenation and 3.25 over equal-weight fusion on the degraded average. Concatenation trained only on clean inputs achieved the highest clean Macro-F1.
 
-![各モデル間の平均Macro-F1差と参加者単位の95％区間](figures/contrasts.png)
+![Paired differences in Macro-F1 with participant-bootstrap intervals](figures/contrasts.png)
 
-点は劣化10条件平均の差，横線はテスト参加者9人を対応させた4,000回の再標本化による記述的95％区間．同じ9人で3回の学習結果を評価した．
+Points show the mean difference across ten degraded conditions. Lines show descriptive 95% intervals obtained by resampling the nine held-out participants 4,000 times. All three training seeds were evaluated on the same participants.
 
-## 片側のセンサを失ったとき
+## Which activities became harder to identify?
 
-拡張ゲートで加速度を完全に失うと，座位の再現率は76.6％から24.6％，臥位は98.3％から44.2％に低下した．角速度を失うと，階段上りの再現率は85.3％から49.0％に低下した．残った信号で識別しやすい行動が異なる．[行動別の全結果](results/by_activity.csv)
+Removing acceleration reduced the augmented gate’s recall for sitting from 76.6% to 24.6% and for lying down from 98.3% to 44.2%. Removing angular velocity reduced upstairs-walking recall from 85.3% to 49.0%. [Results by activity](results/by_activity.csv)
 
-| 拡張学習モデルのMacro-F1 | 完全入力 | 加速度欠損 | 角速度欠損 | 加速度の半窓欠損 | 角速度の半窓欠損 |
+| Augmented model, Macro-F1 | Clean | Accelerometer absent | Gyroscope absent | Accelerometer gap | Gyroscope gap |
 |---|---:|---:|---:|---:|---:|
-| 特徴連結 | 86.13％ | 52.45％ | 74.60％ | 84.88％ | 80.59％ |
-| 等重み加算 | 84.55％ | 52.20％ | 74.21％ | 84.23％ | 78.68％ |
-| 適応ゲート | 86.53％ | 56.55％ | 75.52％ | 85.63％ | 81.86％ |
+| Concatenation | 86.13% | 52.45% | 74.60% | 84.88% | 80.59% |
+| Equal weights | 84.55% | 52.20% | 74.21% | 84.23% | 78.68% |
+| Adaptive gate | 86.53% | 56.55% | 75.52% | 85.63% | 81.86% |
 
-## 雑音を強めたときの重み
+## Did the gate downweight the noisy sensor?
 
-![横軸は雑音の標準偏差，縦軸は劣化した側のセンサ重み。拡張学習と完全入力のみの学習の比較](figures/gate_weights.png)
+![Mean weight of the perturbed sensor versus noise intensity for gates trained with and without augmentation](figures/gate_weights.png)
 
-青は拡張学習，破線は完全入力だけで学習したゲート．加速度ノイズが訓練時の各軸SDの2倍になると，拡張ゲートが加速度に与える平均重みは0.621から0.313に低下した．角速度を同じ強度で乱した場合も，角速度重みは0.379から0.220に低下した．完全入力だけで学習したゲートでは，両センサとも逆向きの変化が生じた．
+Blue denotes augmented training; the dashed line denotes clean training. When accelerometer noise reached twice the training SD of each axis, mean accelerometer weight fell from 0.621 to 0.313 in the augmented gate. Perturbing the gyroscope at the same intensity reduced mean gyroscope weight from 0.379 to 0.220. The clean-trained gate increased its weight on the noisy stream for both sensors.
 
-**重みを実際に固定するとどうなるか．** 学習済みモデルのゲート出力を，完全な訓練窓から得たモデルごとの平均重みに置き換えた．加速度ノイズSD 2では，Macro-F1が81.43％から52.75％へ低下した．この介入は分類器への入力分布も変えるため，固定重みで最初から学習したモデルとの優劣は，上の比較表で評価する．[介入結果](results/gate_intervention.csv)
+**What happened when we fixed the weights?** We froze each augmented gate model and replaced its window-specific weights with their clean training-set means. Under strong accelerometer noise, Macro-F1 fell from 81.43% to 52.75%. This intervention also changes the input distribution seen by the classifier. The independently trained equal-weight model provides a separate architectural comparison. [Gate intervention results](results/gate_intervention.csv)
 
-## どこまで一般化できるか
+## Scope of the findings
 
-完全欠損ではマスクが残存センサの重みを1に強制するため，この条件の0／1から学習された信頼性判断は読み取れない．部分欠損では，加速度側の重みが微増した．腰部の単一機種・人工的な劣化・テスト9人という条件で観察された変化であり，実機故障やヒトの感覚再重み付けへの一般化は今後の検証課題である．
+Full absence forces weights to zero and one through the availability mask. These endpoints reveal no learned reliability judgment. A half-window accelerometer gap produced a slight increase in its weight. These observations concern one phone model, one placement, synthetic perturbations, and nine held-out participants. Physical fault tolerance and human sensory reweighting require separate experiments.
 
-[全条件のMacro-F1](figures/macro_f1.png) ｜ [全条件のAccuracy](figures/accuracy.png) ｜ [Macro-F1の低下量](figures/loss_macro_f1.png) ｜ [Accuracyの低下量](figures/loss_accuracy.png) ｜ [参加者別結果](results/by_participant.csv)
+[Macro-F1 for every condition](figures/macro_f1.png) · [Accuracy](figures/accuracy.png) · [Macro-F1 loss](figures/loss_macro_f1.png) · [Accuracy loss](figures/loss_accuracy.png) · [Participant-level results](results/by_participant.csv)

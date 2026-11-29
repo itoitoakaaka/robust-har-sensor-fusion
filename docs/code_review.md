@@ -1,16 +1,16 @@
-# 添付プロトタイプのレビュー
+# Review of the original prototype
 
-| 点検項目 | 添付時の実装 | 本実験での扱い |
+| Component | Original behavior | Published experiment |
 |---|---|---|
-| 入力 | 公式ZIP／展開済みフォルダの慣性信号ファイルから総加速度・角速度を抽出 | 継承．公式配布ZIPのSHA-256を記録し，各軸の形状，有限値，クラスを確認 |
-| リーク対策 | 公式の訓練・テスト分割を保持し，GroupShuffleSplitで検証参加者を確保．各訓練集合だけで標準化 | 継承．訓練・検証・テストのIDと窓数を保存 |
-| seed | 分割，初期値，評価用の乱数が同時に変わる | 分割を42で固定．初期値・バッチ順を3通り変更．テスト用ノイズは別の3実現を全モデルで共有 |
-| 学習時の劣化 | 同じ種類・強度分布を使用．乱数は初期化などと共通 | モデル初期化から拡張用乱数を分け，同一seedの拡張モデル間で入力を一致させた |
-| 単一センサ | 両エンコーダを作り，一方の出力をマスク．ゲートも生成 | 入力するエンコーダだけを作成．唯一の入力欠損時の定数予測も集計．単一モデルはclean学習の基準として解釈 |
-| モデル対照 | 固定形式の特徴連結とゲート付き加重和では，重み付けと融合表現が同時に異なる | 同じ32次元加算表現に利用可能センサの等重みを用いる追加対照を学習．パラメータ数を保存 |
-| 重みの出力 | concatの一律重み・単一モデルのマスクも重みとして出力 | 学習ゲートの値だけを報告．完全欠損時の0／1は構造的に決まる点を明記 |
-| 推定 | seed別の窓平均．部分欠損や段階ノイズの一部を概要図から省略 | 全7モデル×11条件を公開．参加者・活動別の結果，予測，両性能の低下量と参加者bootstrap区間を追加 |
-| 再実行 | エポック数は打ち切り時点を記録．各チェックポイント・予測は保存されない | 選択エポックと完走エポックの両方を記録．各重み・窓別予測を保存．CPUで再集計可能 |
-| データ取得・検証 | READMEに実データ未評価と記載 | 本実験で公式データを取得し評価．人工データの動作確認結果は実データの集計から除外 |
+| Input | Read total acceleration and angular velocity from the official archive or an extracted directory. | Retained the six signal channels, recorded the official outer archive’s SHA-256, and checked shapes, finite values, and class coverage. |
+| Leakage prevention | Preserved the official test split, held out validation participants with GroupShuffleSplit, and fit the scaler on training data. | Preserved these safeguards and saved the participant IDs and window counts for each partition. |
+| Random seeds | A single seed changed the participant split, initialization, and evaluation perturbations together. | Fixed the split at seed 42. Varied initialization and batch order over three fits. Shared three separate test perturbation draws across models. |
+| Training augmentation | Robust architectures used the same corruption distribution. Model initialization and augmentation drew on shared random state. | Assigned a separate random generator to augmentation so matched augmented models received the same inputs at a given seed. |
+| Single-sensor controls | Constructed both encoders and a gate, then masked out one encoder’s output. | Constructed only the encoder used. Retained the constant predictions obtained when its sole input was missing. Used clean training for these controls. |
+| Architectural comparison | Concatenation and gated addition differed in both representation and weighting. | Added an equal-weight model with the same 32-dimensional sum and classifier as the gate. Recorded parameter counts. |
+| Weights | Reported mask-derived values alongside learned weights. | Reported weights for learned gates. Documented that full-absence weights are fixed by the mask. |
+| Estimates | Reported window-level means per seed and selected conditions in the overview figure. | Published all 77 model–condition combinations, activity and participant summaries, window predictions, clean-relative losses, and paired participant-bootstrap intervals. |
+| Reproducibility | Recorded the stopping epoch; checkpoints and predictions were not saved. | Saved selected and final epoch numbers, validation histories, fitted parameters, and held-out predictions for CPU reanalysis. |
+| Dataset evaluation | The original README documented a synthetic smoke test. | Retrieved the official dataset and evaluated the models on its held-out participants. Synthetic checks are excluded from the reported estimates. |
 
-本実験では比較前に計算予算を最大15 epochに設定した（添付の既定は25）．全モデルで同じ上限とし，融合モデルの検証目的も統一した．予算内での比較であり，収束後の優劣には追加検証がいる．
+The experiment used a shared budget of 15 epochs (the prototype default was 25) and a common validation objective for fusion models. Eight of 21 fits selected the last available epoch. Performance after longer training remains an open question.

@@ -1,43 +1,35 @@
 # Robust Human Activity Recognition under Missing and Noisy Sensor Modalities
 
-腰に装着したスマートフォンの加速度・角速度から6種類の行動を分類し，一方のセンサが止まる，途切れる，雑音を含む場合に，どの情報統合方法が有効かを調べた．UCI HARの公式テスト参加者9人を用いた実測結果を掲載する．
+**スマートフォンの加速度計が歩行中に乱れたとき，角速度をどこまで頼れば行動を識別できるか．** 腰部の2種類のセンサから6行動を推定するモデルを実装し，入力の一部が使えなくなったときの性能と，モデルが各センサに与える重みを調べた．
 
-**劣化10条件の平均Macro-F1は，拡張学習を行った特徴連結で78.80％，適応ゲートで80.26％だった．** 差は1.47ポイント（参加者対応bootstrapの95％区間 0.39–2.84）．同じ特徴連結に欠損・雑音の訓練例を加えた差は27.50ポイントであり，学習時にどの入力を経験するかが結果を大きく左右した．
+[実験結果を見る](RESULTS.md) ｜ [研究報告を読む（PDF・5ページ）](docs/har_research_report.pdf) ｜ [モデルの実装](models.py) ｜ [学習・評価コード](run.py)
 
-[日本語研究報告（PDF）](docs/har_research_report.pdf) · [評価プロトコル](docs/protocol.md) · [添付実装のレビュー](docs/code_review.md) · [全条件の結果（CSV）](results/summary.csv)
+## 何を実装したか
 
-## Task and data
+| 工程 | 内容 |
+|---|---|
+| データ | UCI HARの参加者30人が腰にスマートフォンを装着し，平地歩行，階段上り・下り，座位，立位，臥位を行った際の3軸総加速度と3軸角速度を使用．50 Hzの時系列を2.56秒（128点）ごとに入力した． |
+| モデル | センサ別の1D-CNNで，各時系列を32次元の特徴に変換．加速度のみ，角速度のみ，特徴連結，等重み加算，窓ごとに重みを推定する適応ゲートを比較した． |
+| 劣化の操作 | 同じ窓の片側センサだけに，全区間の欠損，連続1.28秒の欠損，または3段階の雑音を加えた．完全欠損のみモデルに通知し，部分欠損の位置と雑音強度は伏せた． |
+| 評価 | 訓練16人・検証5人・公式テスト9人を参加者単位で分離．標準化は訓練群だけで行い，7モデル設定×3回の学習を同一の11条件で比較した． |
 
-Thirty volunteers wore a waist-mounted Samsung Galaxy S II while walking, ascending stairs, descending stairs, sitting, standing, or lying down. A sample consists of synchronized, filtered, three-axis total acceleration (including gravity) and three-axis angular velocity over 128 time points (50 Hz, 2.56 s, 50% window overlap). Input shape is `[window, sensor=2, axis=3, time=128]`. We read the six inertial-signal channels directly, without the published 561 engineered predictors. Data citation: Reyes-Ortiz et al. (2013), [UCI HAR, DOI 10.24432/C54S4K](https://doi.org/10.24432/C54S4K). The UCI catalogue specifies [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The download script retrieves the original archive; this repository contains experimental predictions and summaries.
+[データ出典・UCI HAR（CC BY 4.0）](https://doi.org/10.24432/C54S4K) ｜ [参加者分割・評価設計](docs/protocol.md)
 
-The official train/test partition is preserved. Training uses 16 people (5,551 windows), validation 5 (1,801) and the final test 9 (2,947). All three fits share the participant split; each axis is scaled with training data alone. Full absence is disclosed via a mask. The 64-sample gap location and Gaussian noise severity are hidden from every model.
+## どの工夫が効いたか
 
-## Architecture
+特徴連結のまま欠損・雑音を学習に含めると，劣化10条件の平均Macro-F1は **51.30％ → 78.80％** に上昇した．同じ拡張学習で適応ゲートを使った場合は **80.26％** で，特徴連結との差は **＋1.47ポイント**（テスト参加者単位の対応付きbootstrapによる95％区間 0.39–2.84）だった．
 
-![Adaptive gated fusion, with separate 1D-CNN encoders for acceleration and angular velocity](figures/architecture.svg)
+![加速度・角速度それぞれの雑音強度に対するMacro-F1と完全入力からの低下量。青は適応ゲート](figures/noise_response.png)
 
-Both sensor encoders produce 32 features. Concat sends 64 features and two availability flags to an MLP. Mean sums embeddings with equal weights over available sensors. Gate computes window-specific weights from both masked embeddings and both flags, then classifies the weighted sum plus flags. The learned gate can use activity features as well as sensor quality.
+上段は6行動のMacro-F1，下段は同じモデルの完全入力からの低下量．加速度に強い雑音を加えると，適応ゲートは81.4％，特徴連結は76.0％だった．一方，加速度が完全に欠損すると，適応ゲートは56.5％まで低下し，残る角速度だけで学習した専用モデル（59.9％）を下回った．
 
-## What worked and where it failed
+[全7設定の成績・ゲート重み・失敗条件](RESULTS.md) ｜ [全77組の数値（CSV）](results/summary.csv)
 
-Three fit seeds × seven models × eleven conditions. The table averages each stochastic condition over three shared test realizations per trained model. The ten-condition endpoint excludes clean and weights every degraded condition equally. pp = percentage points. Displayed values are rounded after aggregation.
+## 2つのセンサをどう統合したか
 
-| Model | Clean Macro-F1 (%) | Degraded Macro-F1 (%) | Degraded accuracy (%) | Mean Macro-F1 loss (pp) |
-|---|---:|---:|---:|---:|
-| ACC only, clean training | 80.3 | 57.3 | 60.8 | 23.0 |
-| Gyro only, clean training | 59.9 | 41.6 | 46.7 | 18.3 |
-| Concat, clean training | 87.3 | 51.3 | 58.0 | 36.0 |
-| Concat, augmented | 86.1 | 78.8 | 79.4 | 7.3 |
-| Gate, clean training | 83.6 | 57.8 | 62.0 | 25.8 |
-| Gate, augmented | 86.5 | 80.3 | 80.8 | 6.3 |
-| Mean, augmented | 84.6 | 77.0 | 77.7 | 7.5 |
+![各センサの時系列を1D-CNNで符号化し，適応ゲートの重みを使って6行動を分類する構成](figures/architecture.png)
 
-- At ACC noise SD 2, augmented gate reached 81.4% Macro-F1 versus 76.0% for augmented concat. At gyro noise SD 1, gate scored 84.8% versus 85.0% for concat.
-- Losing ACC cut augmented gate performance to 56.5%. A dedicated gyro-only classifier reached 59.9% with the same remaining stream. With gyro absent, the dedicated ACC classifier also scored higher than the multimodal gate.
-- Augmented gate reduced mean ACC weight from 0.621 on clean input to 0.313 at ACC noise SD 2. Mean ACC weight actually rose to 0.631 under a half-window ACC gap. The clean-trained gate increased its weight on the noisy stream for both sensors. Full-absence weights are determined by the mask.
-- In an exploratory frozen-checkpoint intervention, replacing each window's learned weights with that model's clean **training-set** mean reduced Macro-F1 by 28.68 pp at ACC noise SD 2. A separate mean-fusion model trained end-to-end reached 74.8% there. Test-time clamping measures dependence on the learned gate and also shifts the classifier's input distribution.
-
-![Paired differences with subject-bootstrap intervals](figures/contrasts.png)
+ゲートは2本の特徴ベクトルとセンサの有無から，各窓の加速度・角速度の重み（合計1）を推定する．完全な入力で0.621だった加速度の平均重みは，加速度に強い雑音を加えると0.313に低下した．一方，半分の時間だけ加速度が途切れると0.631だった．劣化の種類で重みの応答が変わる．
 
 ## Reproduce on CPU
 

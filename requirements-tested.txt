@@ -1,0 +1,6 @@
+# Python 3.12.14; PyTorch CPU wheel 2.8.0+cpu used for the reported results.
+numpy==2.3.5
+scikit-learn==1.8.0
+torch==2.8.0
+matplotlib==3.10.8
+pandas==2.2.3

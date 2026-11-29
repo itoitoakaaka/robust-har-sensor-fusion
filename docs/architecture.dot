@@ -1,0 +1,22 @@
+digraph HAR {
+    graph [rankdir=LR, bgcolor="white", pad=0.22, nodesep=0.26, ranksep=0.45,
+           fontname="DejaVu Sans", splines=polyline];
+    node [shape=box, style="rounded,filled", fillcolor="white", color="#666b70",
+          fontname="DejaVu Sans", fontsize=12, margin="0.12,0.10"];
+    edge [color="#777c80", arrowsize=0.65];
+    acc [label="Total acceleration\n3 axes × 128"];
+    gyro [label="Angular velocity\n3 axes × 128"];
+    ea [label="ACC 1D-CNN\n32 features"];
+    eg [label="Gyro 1D-CNN\n32 features"];
+    mask [label="Availability mask m\n2 binary values"];
+    feat [label="Masked features\nhₐ , hᵍ"];
+    gate [label="Adaptive gate\nMLP + masked softmax",color="#165b9a",fontcolor="#165b9a",penwidth=1.6];
+    sum [label="Weighted sum\nwₐ hₐ + wᵍ hᵍ",color="#165b9a",fontcolor="#165b9a"];
+    head [label="Append m\nMLP → 6 logits"];
+    {rank=same; acc;gyro;}
+    {rank=same; ea;eg;mask;}
+    acc -> ea; gyro -> eg;
+    ea -> feat; eg -> feat; mask -> feat;
+    feat -> gate; mask -> gate [style=dashed];
+    gate -> sum [color="#165b9a"]; feat -> sum; sum -> head;
+}
